@@ -94,7 +94,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "command -v notify-send >/dev/null && notify-send 'Claude Code' 'Needs your attention' || true"
+            "command": "~/.claude/hooks/notify.sh"
           }
         ]
       }

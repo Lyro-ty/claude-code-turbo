@@ -14,8 +14,10 @@ if echo "$CMD" | grep -Eq "rm[[:space:]]+(-[a-zA-Z]*r[a-zA-Z]*f|-[a-zA-Z]*f[a-zA
   deny "recursive force-delete of / or home"
 fi
 
-# Force push to main/master
-if echo "$CMD" | grep -Eq "git[[:space:]]+push[[:space:]]+.*(--force|-f)\b.*\b(main|master)\b"; then
+# Force push to main/master (order-independent: flag and branch anywhere)
+if echo "$CMD" | grep -Eq "git[[:space:]]+push" \
+   && echo "$CMD" | grep -Eq "(^|[[:space:]])(--force|-f)([[:space:]]|$)" \
+   && echo "$CMD" | grep -Eq "(^|[[:space:]]|/)(main|master)([[:space:]]|$|:)"; then
   deny "force push to main/master"
 fi
 

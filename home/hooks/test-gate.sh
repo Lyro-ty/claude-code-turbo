@@ -31,7 +31,14 @@ COUNTER="/tmp/claude-gate-${SESSION_ID}.count"
 ATTEMPTS=$(cat "$COUNTER" 2>/dev/null || echo 0)
 
 # Run the gate from the project directory, capture combined output.
-OUTPUT=$(cd "$CWD" && timeout 300 bash -c "$GATE_CMD" 2>&1)
+# (macOS has no `timeout` unless coreutils is installed, so fall back gracefully.)
+if command -v timeout >/dev/null 2>&1; then
+  OUTPUT=$(cd "$CWD" && timeout 300 bash -c "$GATE_CMD" 2>&1)
+elif command -v gtimeout >/dev/null 2>&1; then
+  OUTPUT=$(cd "$CWD" && gtimeout 300 bash -c "$GATE_CMD" 2>&1)
+else
+  OUTPUT=$(cd "$CWD" && bash -c "$GATE_CMD" 2>&1)
+fi
 STATUS=$?
 
 if [[ $STATUS -eq 0 ]]; then

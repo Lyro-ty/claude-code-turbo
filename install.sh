@@ -11,8 +11,15 @@ SRC="$REPO_DIR/home"
 DEST="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 BACKUP="$DEST/backup-$(date +%Y%m%d-%H%M%S)"
 DRY_RUN=false
+LINK=false
 
-[[ "${1:-}" == "--dry-run" ]] && DRY_RUN=true
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) DRY_RUN=true ;;
+    --link)    LINK=true ;;
+    *) echo "unknown option: $arg (valid: --dry-run, --link)" >&2; exit 1 ;;
+  esac
+done
 
 say()  { printf '\033[36m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[33m  ! %s\033[0m\n' "$*"; }
@@ -39,31 +46,57 @@ install_file() {
   local src="$SRC/$rel"
   local dst="$DEST/$rel"
 
+  # In link mode, settings.json is still COPIED, never symlinked:
+  # Claude Code rewrites settings.json itself (plugin installs, /statusline),
+  # and atomic rewrites replace a symlink with a plain file, silently breaking
+  # the link. Every other file is safe to link.
+  local mode="copy"
+  if $LINK && [[ "$rel" != "settings.json" ]]; then mode="link"; fi
+
   if $DRY_RUN; then
-    if [[ -e "$dst" ]] && ! cmp -s "$src" "$dst"; then
-      echo "  would update: $rel (existing backed up)"
-    elif [[ ! -e "$dst" ]]; then
-      echo "  would create: $rel"
+    if [[ "$mode" == "link" && -L "$dst" && "$(readlink "$dst")" == "$src" ]]; then
+      :  # already linked correctly
+    elif [[ -e "$dst" || -L "$dst" ]] && ! cmp -s "$src" "$dst" 2>/dev/null; then
+      echo "  would $mode (backing up existing): $rel"
+    elif [[ ! -e "$dst" && ! -L "$dst" ]]; then
+      echo "  would $mode: $rel"
     fi
     return
   fi
 
   mkdir -p "$(dirname "$dst")"
-  if [[ -e "$dst" ]] && ! cmp -s "$src" "$dst"; then
-    mkdir -p "$BACKUP/$(dirname "$rel")"
-    cp -p "$dst" "$BACKUP/$rel"
+
+  if [[ "$mode" == "link" ]]; then
+    # Already pointing at the repo? Nothing to do.
+    if [[ -L "$dst" && "$(readlink "$dst")" == "$src" ]]; then
+      return
+    fi
+    # Back up a real file (not a stale symlink) before replacing it.
+    if [[ -f "$dst" && ! -L "$dst" ]]; then
+      mkdir -p "$BACKUP/$(dirname "$rel")"
+      cp -p "$dst" "$BACKUP/$rel"
+    fi
+    rm -f "$dst"
+    ln -s "$src" "$dst"
+    echo "  linked: $rel"
+  else
+    if [[ -f "$dst" && ! -L "$dst" ]] && ! cmp -s "$src" "$dst"; then
+      mkdir -p "$BACKUP/$(dirname "$rel")"
+      cp -p "$dst" "$BACKUP/$rel"
+    fi
+    [[ -L "$dst" ]] && rm -f "$dst"   # replacing an old link with a copy
+    cp -p "$src" "$dst"
+    echo "  installed: $rel"
   fi
-  cp -p "$src" "$dst"
-  echo "  installed: $rel"
 }
 
-( cd "$SRC" && find . -type f -printf '%P\n' ) | while read -r rel; do
+ ( cd "$SRC" && find . -type f | sed 's|^./||' ) | while read -r rel; do
   install_file "$rel"
 done
 
 # --- Permissions -------------------------------------------------------------
 if ! $DRY_RUN; then
-  chmod +x "$DEST"/statusline.sh "$DEST"/hooks/*.sh
+  chmod +x "$SRC"/statusline.sh "$SRC"/hooks/*.sh   # works for copies and links alike
   say "Made scripts executable"
 fi
 

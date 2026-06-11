@@ -46,6 +46,37 @@ cd claude-code-turbo
 ./install.sh --dry-run  # see what it would do first
 ```
 
+**Two machines, one config** (Mac + Linux): use link mode on both —
+
+```bash
+./install.sh --link
+```
+
+Every file in `~/.claude/` becomes a symlink into this repo, so an edit on
+either machine (by you *or* by Claude — "add this to CLAUDE.md") shows up in
+`git status` immediately. Syncing is just commit on one machine, `git pull` on
+the other. Rerun `./install.sh --link` after a pull only when new files were
+added; existing links pick up content changes automatically.
+
+One deliberate exception: `settings.json` is always **copied**, never linked,
+because Claude Code rewrites it itself (plugin installs, `/statusline`) and an
+atomic rewrite would silently replace the symlink with a plain file. When you
+change `home/settings.json` in the repo, rerun `./install.sh --link` to push
+the copy out. Also note what symlinks don't sync: plugins, language-server
+binaries, and auto memory are per-machine — run `scripts/setup-power.sh` on
+each box.
+
+macOS: `brew install jq` first (hooks and the status line parse JSON with it).
+The gate uses `timeout` when available (`brew install coreutils`) and runs
+untimed without it. Notifications use osascript automatically — if none appear,
+allow them once: System Settings → Notifications → Script Editor.
+
+**Verify it worked** (new `claude` session):
+- Type `/` — `handoff`, `pr`, `gate`, `spec`, `bootstrap`, `teach`, `tune` appear in the autocomplete
+- `/hooks` — PreToolUse, PostToolUse, Stop, SessionStart, Notification, PermissionRequest all show entries
+- `/memory` — the user CLAUDE.md is listed
+- The status line shows at the bottom with a context gauge
+
 **New machine** = those two commands. **New project** = one command, then pick a lane:
 
 ```bash
