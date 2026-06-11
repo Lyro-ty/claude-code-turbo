@@ -1,1 +1,116 @@
 # claude-code-turbo
+
+A complete, opinionated Claude Code configuration that makes every session start fast, stay fast, and finish verified. Built from Anthropic's official best-practices documentation (June 2026) and tuned for a Python + Linux workflow.
+
+## The one principle everything here serves
+
+> Claude's context window fills up fast, and performance degrades as it fills.
+
+Every file in this repo exists to either (a) keep junk out of the context window, (b) make Claude's actions deterministic instead of hopeful, or (c) give Claude a way to verify its own work so you don't have to babysit it.
+
+## What's inside
+
+```
+claude-code-turbo/
+├── install.sh                  # Machine setup: copies home/ -> ~/.claude (idempotent, backs up)
+├── new-project.sh              # Project setup: drops 3 small files into any repo
+├── home/                       # Your global ~/.claude config (the everywhere kit)
+│   ├── CLAUDE.md               # ~25 lines, on purpose
+│   ├── settings.json           # Status line + hooks + permission allowlist
+│   ├── statusline.sh           # Model | dir | branch | context % | cost
+│   ├── hooks/                  # Deterministic guardrails (zero context cost)
+│   │   ├── protect-files.sh    #   blocks edits to .env, lockfiles, .git/
+│   │   ├── block-dangerous.sh  #   blocks rm -rf /, force-push to main, curl|sh
+│   │   ├── format-python.sh    #   ruff after every .py edit
+│   │   └── test-gate.sh        #   DORMANT until a project runs /gate
+│   ├── rules/python.md         # Loads only when touching .py files
+│   ├── skills/                 # /handoff /pr /teach /gate /spec /bootstrap /tune — zero cost until typed
+│   └── agents/                 # code-reviewer, security-reviewer subagents
+├── project-template/           # What new-project.sh copies: 3 files, nothing else
+│   ├── CLAUDE.md
+│   └── .claude/{settings.json, rules/testing.md}
+├── optional/                   # Per-repo add-ons; pull in only when earned
+│   ├── github-actions/         #   @claude CI responder
+│   ├── REVIEW.md               #   Code Review tuning
+│   └── mcp-pairing-skills/     #   MCP + conventions skill pattern
+├── scripts/                    # Standalone tools (setup-power.sh, fanout.sh)
+└── docs/                       # WORKFLOW.md, POWER.md, CHEATSHEET.md
+```
+
+## Install
+
+```bash
+git clone https://github.com/<you>/claude-code-turbo.git
+cd claude-code-turbo
+./install.sh            # backs up anything it would overwrite
+./install.sh --dry-run  # see what it would do first
+```
+
+**New machine** = those two commands. **New project** = one command, then pick a lane:
+
+```bash
+./new-project.sh /path/to/your/repo
+cd /path/to/your/repo && claude
+```
+
+| Starting from | Then run | What you get |
+|---|---|---|
+| Existing codebase | `/init` | CLAUDE.md tailored from the real code; `/gate` once you trust the tests |
+| Empty directory | `/bootstrap` | uv + src layout + ruff/pytest configured + first test green + **gate already armed** |
+| Big greenfield build | `/bootstrap` then `/spec` | All of the above, plus an interview-driven SPEC.md a clean session implements |
+
+That's the whole spin-up. Everything in `optional/` and `scripts/` stays out of
+your way until a specific project earns it.
+
+## Why each piece exists (the Feynman version)
+
+**CLAUDE.md is short on purpose.** It loads into context at the start of *every* session, every request. The official guidance: target under 200 lines, and for each line ask "would removing this cause Claude to make mistakes?" Bloated CLAUDE.md files cause Claude to ignore your actual instructions. Reference material belongs in skills (loaded on demand) or path-scoped rules (loaded only when matching files are touched).
+
+**Hooks are deterministic; CLAUDE.md is advisory.** An instruction like "never edit .env" is a suggestion the model might forget at 80% context. A `PreToolUse` hook that exits with code 2 is a wall. Anything that must happen *every time with zero exceptions* — formatting, protecting files, blocking dangerous commands — lives in a hook.
+
+**Rules with `paths:` frontmatter are free until needed.** `rules/python.md` only enters context when Claude reads or edits a `.py` file. That's context you get back on every non-Python task.
+
+**Skills with `disable-model-invocation: true` cost zero context.** They're invisible to Claude until you type `/handoff`, `/pr`, or `/teach`. Workflows with side effects should be human-triggered anyway.
+
+**Subagents protect your main context.** The code-reviewer and security-reviewer agents read all the files they want in their *own* context window and send back only a summary. Your main session stays clean for implementation. A fresh context also makes a better reviewer — it isn't biased toward code it just wrote.
+
+**The status line is your fuel gauge.** Context usage is the resource that decides whether a session goes well. The status line shows it on every turn, color-coded, so you `/clear` or `/compact` *before* quality degrades instead of after.
+
+**The permission allowlist kills approval fatigue.** Read-only and known-safe commands (`git status`, `pytest`, `ruff`, `rg`) are pre-approved. Risky ones still prompt. You stop rubber-stamping and start actually reviewing the prompts that matter.
+
+## The daily loop (short version)
+
+1. `claude` → status line confirms a clean context
+2. **Explore** in plan mode (Shift+Tab twice): "read src/parser/ and understand how config blocks are tokenized"
+3. **Plan**: "I want to add VLAN stanza support. What files change? Create a plan." (Ctrl+G to edit the plan directly)
+4. **Implement** out of plan mode, with verification baked into the prompt: "implement the plan. run `pytest tests/parser/` and iterate until green"
+5. **Review**: "use the code-reviewer subagent to review the diff against the plan"
+6. `/pr` → verified commit and PR
+7. `/clear` before the next unrelated task. Always.
+
+Full version with parallel sessions, fan-out, and headless automation: [docs/WORKFLOW.md](docs/WORKFLOW.md).
+
+## Going power-user (tier 2)
+
+Once the daily loop feels natural, [docs/POWER.md](docs/POWER.md) layers on what the heaviest users run:
+
+1. **The verification gate** — `/gate` makes passing tests a *precondition* for Claude ending its turn (Stop hook, with safety valves). The single biggest upgrade.
+2. **Code intelligence** — `scripts/setup-power.sh` + the `pyright-lsp` plugin: Claude sees its own type errors after every edit and fixes them in the same turn.
+3. **MCP + skill pairing** — official plugins (github, atlassian, sentry) for the connection, a conventions skill for the knowledge. Template included.
+4. **CI** — `@claude` on issues/PRs via GitHub Actions, plus a tuned `REVIEW.md` for automatic PR review.
+5. **Fleets** — agent view dispatch, Writer/Reviewer pairs, `scripts/fanout.sh`, agent teams.
+
+## Sources (all official, all current)
+
+- Best practices: https://code.claude.com/docs/en/best-practices
+- Memory & CLAUDE.md & rules: https://code.claude.com/docs/en/memory
+- Hooks guide: https://code.claude.com/docs/en/hooks-guide
+- Feature context costs: https://code.claude.com/docs/en/features-overview
+- Status line: https://code.claude.com/docs/en/statusline
+- Subagents: https://code.claude.com/docs/en/sub-agents
+- Skills: https://code.claude.com/docs/en/skills
+- Full docs map: https://code.claude.com/docs/en/claude_code_docs_map.md
+
+## License
+
+MIT — take it, fork it, make it yours.
