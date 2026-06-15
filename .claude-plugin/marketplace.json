@@ -1,0 +1,12 @@
+{
+  "name": "claude-code-turbo",
+  "owner": { "name": "Lyro-ty" },
+  "description": "Guardrail hooks + review subagents for a fast, verified Claude Code workflow.",
+  "plugins": [
+    {
+      "name": "claude-code-turbo",
+      "source": ".",
+      "description": "Deterministic guardrail hooks (formatting, file protection, dangerous-command wall, verification gate) and fresh-context code/security review subagents."
+    }
+  ]
+}

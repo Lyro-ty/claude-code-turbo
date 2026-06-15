@@ -1,0 +1,10 @@
+{
+  "name": "claude-code-turbo",
+  "description": "Deterministic guardrail hooks (formatting, file protection, dangerous-command wall, verification gate) and fresh-context code/security review subagents.",
+  "version": "0.2.0",
+  "author": { "name": "Lyro-ty" },
+  "license": "MIT",
+  "keywords": ["hooks", "guardrails", "code-review", "security", "workflow"],
+  "hooks": "./home/hooks/hooks.json",
+  "agents": "./home/agents"
+}

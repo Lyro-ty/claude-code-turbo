@@ -12,20 +12,24 @@ Every file in this repo exists to either (a) keep junk out of the context window
 
 ```
 claude-code-turbo/
-├── install.sh                  # Machine setup: copies home/ -> ~/.claude (idempotent, backs up)
+├── .claude-plugin/             # Plugin packaging: plugin.json + marketplace.json
+│   │                           #   (ships home/hooks + home/agents via /plugin install)
+├── install.sh                  # User-config half: home/ -> ~/.claude, minus hooks/agents (--verify doctor)
 ├── new-project.sh              # Project setup: drops 3 small files into any repo
 ├── home/                       # Your global ~/.claude config (the everywhere kit)
 │   ├── CLAUDE.md               # ~25 lines, on purpose
 │   ├── settings.json           # Status line + hooks + permission allowlist
 │   ├── statusline.sh           # Model | dir | branch | context % | cost
 │   ├── hooks/                  # Deterministic guardrails (zero context cost)
-│   │   ├── protect-files.sh    #   blocks edits to .env, lockfiles, .git/
-│   │   ├── block-dangerous.sh  #   blocks rm -rf /, force-push to main, curl|sh
-│   │   ├── format-python.sh    #   ruff after every .py edit
+│   │   ├── protect-files.sh    #   blocks edits to .env, keys, lockfiles, .git/
+│   │   ├── block-dangerous.sh  #   blocks rm -rf system dirs, dd, mkfs, force-push to main, curl|sh
+│   │   ├── format.sh           #   formats by language after every edit (ruff/shfmt/prettier/gofmt/rustfmt)
+│   │   ├── lib.sh              #   shared audit-log helper (blocked actions -> ~/.claude/logs/hooks.log)
 │   │   └── test-gate.sh        #   DORMANT until a project runs /gate
-│   ├── rules/python.md         # Loads only when touching .py files
-│   ├── skills/                 # /handoff /pr /teach /gate /spec /bootstrap /tune — zero cost until typed
+│   ├── rules/                  # python.md, shell.md, typescript.md — load only for matching files
+│   ├── skills/                 # /handoff /pr /teach /gate /spec /bootstrap /tune /debug /test — zero cost until typed
 │   └── agents/                 # code-reviewer, security-reviewer subagents
+├── tests/                      # test-hooks.sh — pins the safety hooks' block/allow behavior (this repo's gate)
 ├── project-template/           # What new-project.sh copies: 3 files, nothing else
 │   ├── CLAUDE.md
 │   └── .claude/{settings.json, rules/testing.md}
@@ -34,17 +38,36 @@ claude-code-turbo/
 │   ├── REVIEW.md               #   Code Review tuning
 │   └── mcp-pairing-skills/     #   MCP + conventions skill pattern
 ├── scripts/                    # Standalone tools (setup-power.sh, fanout.sh)
-└── docs/                       # WORKFLOW.md, POWER.md, CHEATSHEET.md
+├── docs/                       # WORKFLOW.md, POWER.md, CHEATSHEET.md
+└── CHANGELOG.md                # Versioned history (VERSION holds the current number)
 ```
 
 ## Install
 
+The kit installs in **two halves**, because Claude Code distributes config two
+different ways and each piece belongs in its natural home:
+
 ```bash
 git clone https://github.com/<you>/claude-code-turbo.git
 cd claude-code-turbo
+
+# 1. User config — CLAUDE.md, settings (status line + permissions), rules, skills
 ./install.sh            # backs up anything it would overwrite
 ./install.sh --dry-run  # see what it would do first
+
+# 2. Hooks + review subagents — shipped as a plugin (versioned, /plugin update-able).
+#    Run these inside a `claude` session:
+/plugin marketplace add /absolute/path/to/claude-code-turbo
+/plugin install claude-code-turbo@claude-code-turbo
+
+./install.sh --verify   # doctor: validates BOTH halves + runs the hook tests
 ```
+
+**Why split?** A plugin can ship hooks and subagents but *cannot* ship a status
+line, a permissions allowlist, or path-scoped rules — those are user-settings
+only ([docs](https://code.claude.com/docs/en/plugins-reference)). So `install.sh`
+owns the user-config half; the plugin owns the hooks + agents half. Keeping hooks
+out of `settings.json` also means they can't fire twice if you have both.
 
 **Two machines, one config** (Mac + Linux): use link mode on both —
 
@@ -71,13 +94,16 @@ The gate uses `timeout` when available (`brew install coreutils`) and runs
 untimed without it. Notifications use osascript automatically — if none appear,
 allow them once: System Settings → Notifications → Script Editor.
 
-**Verify it worked** (new `claude` session):
-- Type `/` — `handoff`, `pr`, `gate`, `spec`, `bootstrap`, `teach`, `tune` appear in the autocomplete
-- `/hooks` — PreToolUse, PostToolUse, Stop, SessionStart, Notification, PermissionRequest all show entries
+**Verify it worked** — automated: `./install.sh --verify` (checks jq, that
+settings.json parses, hooks are executable, the status line runs, and the hook
+test suite passes). Then in a new `claude` session:
+- Type `/` — `handoff`, `pr`, `gate`, `spec`, `bootstrap`, `teach`, `tune`, `debug`, `test` appear in the autocomplete
+- `/hooks` — PreToolUse, PostToolUse, Stop, SessionStart, Notification, PermissionRequest all show entries (these come from the plugin — empty here means the plugin isn't installed yet)
+- `/plugin` — `claude-code-turbo` is listed as installed
 - `/memory` — the user CLAUDE.md is listed
 - The status line shows at the bottom with a context gauge
 
-**New machine** = those two commands. **New project** = one command, then pick a lane:
+**New machine** = `install.sh` + the two `/plugin` commands. **New project** = one command, then pick a lane:
 
 ```bash
 ./new-project.sh /path/to/your/repo

@@ -36,6 +36,8 @@
 | `/gate [on\|off\|cmd]` | Toggle the hard verification gate for this project |
 | `/bootstrap [name]` | Empty dir → verified, gated Python skeleton |
 | `/spec [idea]` | Interview → self-contained SPEC.md for a clean session |
+| `/debug [symptom]` | Reproduce → isolate → root-cause → regression test (no guess-patching) |
+| `/test [target]` | Write tests that catch regressions, not coverage theater |
 | `/tune` | Monthly config health check — deletes more than it adds |
 
 ## Subagents installed
@@ -44,6 +46,13 @@ use the code-reviewer subagent to review the diff against the plan
 use the security-reviewer subagent on this diff
 use subagents to investigate <question>     # built-in Explore, keeps main context clean
 ```
+
+## Review: which tool when
+| Tool | What it is | Reach for it when |
+|---|---|---|
+| `code-reviewer` subagent | Local, fresh-context review of the working diff | Mid-flow, before `/pr` — fast, free, in your terminal |
+| `/code-review [low\|high]` | Bundled one-shot review skill | A quick pass without spelling out the subagent invocation |
+| `/code-review ultra` | Multi-agent cloud review of the branch/PR (billed, user-triggered) | Final, thorough sweep before merge on something high-stakes |
 
 ## CLI
 | Command | What it does |
